@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RLCD Dashboard</title>
+<style>
+:root{--fg:#111;--bg:#f4f4f2;--card:#fff;--mut:#777;--line:#ddd;--acc:#111}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--fg);background:var(--bg)}
+header{position:sticky;top:0;background:#111;color:#fff;padding:8px 16px;display:flex;justify-content:space-between;align-items:center;font-size:13px;z-index:2}
+header b{font-size:14px}
+main{max-width:720px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:0 0 12px}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input,select,textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:7px;font:inherit;background:#fff;color:var(--fg)}
+textarea{min-height:70px;resize:vertical;font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.hint{font-size:12px;color:var(--mut);margin-top:4px}
+button{padding:9px 16px;border-radius:7px;border:1px solid var(--acc);background:var(--acc);color:#fff;font:inherit;cursor:pointer}
+button.sec{background:#fff;color:var(--acc)}
+button.sm{padding:3px 9px;font-size:12px}
+.actions{display:flex;gap:10px;justify-content:flex-end;position:sticky;bottom:0;background:var(--bg);padding:12px 0}
+.pages li{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);list-style:none}
+.pages{padding:0;margin:0}.pages li span{flex:1}
+.pages input{width:auto}
+.check{display:flex;align-items:center;gap:8px;margin-top:10px;color:var(--fg);font-size:14px}
+.check input{width:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 16px;font-size:13px}
+.grid div span{color:var(--mut)}
+#toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);background:#111;color:#fff;padding:8px 14px;border-radius:7px;font-size:13px;display:none}
+.neg{color:#b00}.pos{color:#060}
+table{width:100%;border-collapse:collapse;font-size:13px}td{padding:3px 4px;border-bottom:1px solid var(--line)}td.r{text-align:right;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<header><b>RLCD Dashboard</b><span id="hdr">loading...</span></header>
+<main>
+  <div class="card">
+    <h2>Status</h2>
+    <div class="grid" id="status"></div>
+  </div>
+
+  <div class="card">
+    <h2>Wi-Fi</h2>
+    <label for="ssid">Network name</label>
+    <div class="row"><input id="ssid" list="nets" autocomplete="off"><button class="sec" style="flex:0" onclick="scan()" type="button">Scan</button></div>
+    <datalist id="nets"></datalist>
+    <label for="pass">Password</label>
+    <input id="pass" type="password" autocomplete="new-password">
+    <div class="hint" id="passhint"></div>
+  </div>
+
+  <div class="card">
+    <h2>Stocks</h2>
+    <label for="stocks">Yahoo Finance symbols, separated by commas or spaces (<span id="nstocks">0</span>/<span id="maxstocks">20</span>)</label>
+    <textarea id="stocks" oninput="count()"></textarea>
+    <div class="hint">Examples: AAPL, BRK-B, ^GSPC (S&amp;P 500), EURUSD=X, VOO</div>
+    <label for="srefresh">Refresh every (seconds)</label>
+    <input id="srefresh" type="number" min="30" max="3600">
+  </div>
+
+  <div class="card">
+    <h2>Crypto</h2>
+    <label for="coins">CoinGecko coin ids (<span id="ncoins">0</span>/<span id="maxcoins">10</span>)</label>
+    <textarea id="coins" oninput="count()"></textarea>
+    <div class="hint">Ids as used on coingecko.com, e.g. bitcoin, ethereum, solana, ripple, avalanche-2</div>
+    <div class="row">
+      <div><label for="currency">Currency</label><input id="currency" maxlength="7"></div>
+      <div><label for="crefresh">Refresh every (seconds)</label><input id="crefresh" type="number" min="60" max="3600"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Display</h2>
+    <label>Pages (checked pages are shown, in this order)</label>
+    <ul class="pages" id="pages"></ul>
+    <label for="rotate">Auto-rotate pages every (seconds, 0 = off)</label>
+    <input id="rotate" type="number" min="0" max="3600">
+    <label for="tz">Timezone</label>
+    <select id="tz" onchange="tzChange()"></select>
+    <input id="tzcustom" style="margin-top:6px;display:none" placeholder="POSIX TZ string, e.g. CET-1CEST,M3.5.0,M10.5.0/3">
+    <label class="check"><input type="checkbox" id="h12"> 12-hour clock</label>
+    <label class="check"><input type="checkbox" id="fahr"> Fahrenheit</label>
+  </div>
+
+  <div class="card">
+    <h2>Latest prices</h2>
+    <table id="prices"></table>
+  </div>
+
+  <div class="actions">
+    <button class="sec" type="button" onclick="refreshNow()">Refresh data now</button>
+    <button type="button" onclick="save()">Save</button>
+  </div>
+</main>
+<div id="toast"></div>
+<script>
+const TZ=[
+ ["UTC","UTC0"],
+ ["Israel","IST-2IDT,M3.4.4/26,M10.5.0"],
+ ["Eastern Europe (Athens, Kyiv)","EET-2EEST,M3.5.0/3,M10.5.0/4"],
+ ["Central Europe (Berlin, Paris)","CET-1CEST,M3.5.0,M10.5.0/3"],
+ ["UK (London)","GMT0BST,M3.5.0/1,M10.5.0"],
+ ["US Eastern (New York)","EST5EDT,M3.2.0,M11.1.0"],
+ ["US Central (Chicago)","CST6CDT,M3.2.0,M11.1.0"],
+ ["US Mountain (Denver)","MST7MDT,M3.2.0,M11.1.0"],
+ ["US Pacific (Los Angeles)","PST8PDT,M3.2.0,M11.1.0"],
+ ["India (Kolkata)","IST-5:30"],
+ ["China / Singapore","CST-8"],
+ ["Japan (Tokyo)","JST-9"],
+ ["Australia Eastern (Sydney)","AEST-10AEDT,M10.1.0,M4.1.0/3"],
+];
+let cfg=null;
+const $=id=>document.getElementById(id);
+const split=s=>s.split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean);
+function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",3000)}
+function count(){$("nstocks").textContent=split($("stocks").value).length;$("ncoins").textContent=split($("coins").value).length}
+function tzChange(){$("tzcustom").style.display=$("tz").value==="custom"?"block":"none"}
+function renderPages(){
+  const ul=$("pages");ul.innerHTML="";
+  const order=[...cfg.pages,...cfg.available_pages.map(p=>p.id).filter(id=>!cfg.pages.includes(id))];
+  order.forEach(id=>{
+    const p=cfg.available_pages.find(x=>x.id===id);if(!p)return;
+    const li=document.createElement("li");li.dataset.id=id;
+    li.innerHTML=`<input type="checkbox" ${cfg.pages.includes(id)?"checked":""}><span>${p.title}</span><button class="sec sm" type="button">&uarr;</button><button class="sec sm" type="button">&darr;</button>`;
+    const [up,down]=li.querySelectorAll("button");
+    up.onclick=()=>{if(li.previousElementSibling)ul.insertBefore(li,li.previousElementSibling)};
+    down.onclick=()=>{if(li.nextElementSibling)ul.insertBefore(li.nextElementSibling,li)};
+    ul.appendChild(li);
+  });
+}
+async function load(){
+  cfg=await (await fetch("/api/config")).json();
+  $("ssid").value=cfg.wifi_ssid;
+  $("passhint").textContent=cfg.wifi_has_pass?"A password is saved. Leave empty to keep it.":"";
+  $("stocks").value=cfg.stocks.join(", ");
+  $("coins").value=cfg.coins.join(", ");
+  $("maxstocks").textContent=cfg.max_stocks;$("maxcoins").textContent=cfg.max_coins;
+  $("currency").value=cfg.currency;
+  $("srefresh").value=cfg.stock_refresh_s;$("crefresh").value=cfg.crypto_refresh_s;
+  $("rotate").value=cfg.rotate_s;$("h12").checked=cfg.clock_12h;$("fahr").checked=cfg.fahrenheit;
+  const sel=$("tz");sel.innerHTML="";
+  TZ.forEach(([n,v])=>sel.add(new Option(n,v)));sel.add(new Option("Custom...","custom"));
+  if(TZ.some(t=>t[1]===cfg.timezone))sel.value=cfg.timezone;else{sel.value="custom";$("tzcustom").value=cfg.timezone}
+  tzChange();renderPages();count();
+}
+async function save(){
+  const pages=[...$("pages").children].filter(li=>li.querySelector("input").checked).map(li=>li.dataset.id);
+  const body={
+    wifi_ssid:$("ssid").value.trim(),
+    stocks:split($("stocks").value),coins:split($("coins").value),
+    currency:$("currency").value.trim(),
+    stock_refresh_s:+$("srefresh").value,crypto_refresh_s:+$("crefresh").value,rotate_s:+$("rotate").value,
+    timezone:$("tz").value==="custom"?$("tzcustom").value.trim():$("tz").value,
+    clock_12h:$("h12").checked,fahrenheit:$("fahr").checked,pages
+  };
+  if($("pass").value)body.wifi_pass=$("pass").value;
+  if(body.wifi_ssid!==cfg.wifi_ssid&&!$("pass").value)body.wifi_clear_pass=true;
+  const r=await (await fetch("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})).json();
+  if(!r.ok){toast("Error: "+r.error);return}
+  toast(r.wifi_changed?"Saved. Reconnecting to Wi-Fi, then open http://rlcd.local":"Saved");
+  $("pass").value="";
+  if(!r.wifi_changed)load();
+}
+async function refreshNow(){await fetch("/api/refresh",{method:"POST"});toast("Refreshing...")}
+async function scan(){
+  toast("Scanning...");
+  const nets=await (await fetch("/api/scan")).json();
+  const dl=$("nets");dl.innerHTML="";
+  nets.sort((a,b)=>b.rssi-a.rssi).forEach(n=>dl.appendChild(new Option(`${n.rssi} dBm${n.secure?"":" (open)"}`,n.ssid)));
+  toast(`Found ${nets.length} networks`);
+}
+const fmt=(v,d=2)=>v===undefined?"-":v.toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d});
+const ago=t=>{if(!t)return"never";const s=Math.round(Date.now()/1000-t);return s<60?s+"s ago":Math.round(s/60)+"m ago"};
+async function status(){
+  try{
+    const s=await (await fetch("/api/status")).json();
+    const temp=cfg&&cfg.fahrenheit?(s.temp_c*9/5+32).toFixed(1)+"°F":s.temp_c.toFixed(1)+"°C";
+    $("hdr").textContent=s.connected?`${s.ssid} · ${s.ip}`:"Setup mode";
+    const up=s.uptime_s;
+    $("status").innerHTML=[
+      ["Temperature",s.sensor_ok?temp:"n/a"],["Humidity",s.sensor_ok?s.humidity.toFixed(0)+"%":"n/a"],
+      ["Battery",s.on_usb?"USB power":`${s.batt_pct}% (${s.batt_v.toFixed(2)} V)`],
+      ["Wi-Fi",s.connected?`${s.rssi} dBm`:"offline"],
+      ["Stocks",ago(s.stocks_updated)],["Crypto",ago(s.coins_updated)],
+      ["Uptime",`${Math.floor(up/3600)}h ${Math.floor(up/60)%60}m`],["Clock",s.time_valid?"synced":"not set"],
+    ].map(([k,v])=>`<div><span>${k}</span><br>${v}</div>`).join("");
+    const row=(sym,p,c,st)=>`<tr><td>${sym}${st?" *":""}</td><td class="r">${fmt(p,p!==undefined&&p<1?4:2)}</td><td class="r ${c<0?"neg":"pos"}">${c===undefined?"":(c>0?"+":"")+c.toFixed(2)+"%"}</td></tr>`;
+    $("prices").innerHTML=s.stocks.map(q=>row(q.symbol,q.price,q.change_pct,q.stale)).join("")+
+      s.coins.map(c=>row(c.symbol,c.price,c.change_pct,c.stale)).join("");
+  }catch(e){}
+}
+load().then(status);setInterval(status,10000);
+</script>
+</body>
+</html>
