@@ -151,19 +151,17 @@ static void on_event(void *, esp_event_base_t base, int32_t id, void *data)
             esp_timer_start_once(s_retry_timer, (uint64_t)delay_s * 1000000);
         }
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
+        // This runs on the small sys_evt task, so only record the IP here.
+        // RSSI polling and SNTP start happen from wifi_mgr_poll().
         const auto *ev = (ip_event_got_ip_t *)data;
         s_connected = true;
         s_retries = 0;
         esp_timer_stop(s_fallback_timer);
-        wifi_ap_record_t ap = {};
-        esp_wifi_sta_get_ap_info(&ap);
         AppState &st = app_state_lock();
         st.wifi = WifiStatus::Connected;
-        st.rssi = ap.rssi;
         snprintf(st.ip, sizeof(st.ip), IPSTR, IP2STR(&ev->ip_info.ip));
         app_state_unlock(CH_WIFI);
         ESP_LOGI(TAG, "connected, ip " IPSTR, IP2STR(&ev->ip_info.ip));
-        time_sync_start();
         if (s_ap_on) {
             esp_timer_stop(s_ap_stop_timer);
             esp_timer_start_once(s_ap_stop_timer, (uint64_t)kApLingerMs * 1000);
@@ -245,6 +243,7 @@ void wifi_mgr_poll(void)
     if (!s_connected) {
         return;
     }
+    time_sync_start();
     wifi_ap_record_t ap = {};
     if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
         AppState &st = app_state_lock();
