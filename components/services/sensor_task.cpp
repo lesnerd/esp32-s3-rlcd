@@ -28,7 +28,7 @@ static void sensor_task(void *)
                 st.temp_c = t;
                 st.humidity = h;
             }
-            app_state_unlock(changed ? CH_SENSORS : 0);
+            app_state_unlock(changed ? (uint32_t)CH_SENSORS : 0u);
         }
         if (tick % 10 == 0) {
             const float v = battery_read_voltage();

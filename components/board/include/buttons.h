@@ -10,8 +10,8 @@ typedef enum {
 
 typedef enum {
     BUTTON_CLICK,
-    BUTTON_LONG_PRESS,      // KEY held 0.8 s
-    BUTTON_VERY_LONG_PRESS, // BOOT held 5 s
+    BUTTON_LONG_PRESS,  // held 0.8 s on its own
+    BUTTON_BOTH_HOLD,   // both buttons held 5 s (reported with id BUTTON_BOOT)
 } button_action_t;
 
 typedef struct {

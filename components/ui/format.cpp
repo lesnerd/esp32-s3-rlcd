@@ -39,6 +39,23 @@ void fmt_change(char *out, size_t n, float pct)
     snprintf(out, n, a >= 100 ? "%+.0f%%" : "%+.2f%%", pct);
 }
 
+void fmt_compact(char *out, size_t n, double v)
+{
+    if (isnan(v) || v <= 0) {
+        snprintf(out, n, "-");
+    } else if (v >= 1e12) {
+        snprintf(out, n, "%.2fT", v / 1e12);
+    } else if (v >= 1e9) {
+        snprintf(out, n, "%.2fB", v / 1e9);
+    } else if (v >= 1e6) {
+        snprintf(out, n, "%.2fM", v / 1e6);
+    } else if (v >= 1e3) {
+        snprintf(out, n, "%.1fK", v / 1e3);
+    } else {
+        snprintf(out, n, "%.0f", v);
+    }
+}
+
 void fmt_temp(char *out, size_t n, float temp_c, bool fahrenheit)
 {
     if (fahrenheit) {

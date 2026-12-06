@@ -1,5 +1,6 @@
 #include "market.h"
 
+#include <math.h>
 #include <string.h>
 #include <time.h>
 #include <cJSON.h>
@@ -69,6 +70,76 @@ static void set_refreshing(bool on)
     app_state_unlock(CH_STOCKS | CH_COINS);
 }
 
+static void apply_fundamentals(const char *symbol, bool force, AssetDetail *d)
+{
+    static char cached_symbol[16];
+    static int64_t cached_at;
+    static YahooFundamentals cached;
+    const int64_t t = now_s();
+    const int64_t max_age = cached.ok ? 1800 : 600;
+    if (force || strcmp(cached_symbol, symbol) != 0 || t - cached_at > max_age) {
+        yahoo_fetch_fundamentals(symbol, &cached);
+        strlcpy(cached_symbol, symbol, sizeof(cached_symbol));
+        cached_at = t;
+    }
+    if (!cached.ok) {
+        return;
+    }
+    if (!isnan(cached.open)) {
+        d->open = cached.open;
+    }
+    if (cached.name[0]) {
+        strlcpy(d->name, cached.name, sizeof(d->name));
+    }
+    d->avg_volume = cached.avg_volume;
+    d->market_cap = cached.market_cap;
+    d->pe = cached.pe;
+    d->beta = cached.beta;
+    d->eps = cached.eps;
+    d->yield_pct = cached.yield_pct;
+}
+
+static void fetch_detail(const DetailRequest &req, const AppConfig &cfg)
+{
+    auto *d = (AssetDetail *)heap_caps_calloc(1, sizeof(AssetDetail), MALLOC_CAP_SPIRAM);
+    detail_get(d);
+    if (d->request_id != req.id) {
+        heap_caps_free(d);
+        return;
+    }
+    int status = -1;
+    if (wifi_mgr_connected()) {
+        if (req.kind == AssetKind::Stock) {
+            HttpFetcher http(128 * 1024);
+            status = yahoo_fetch_history(http, req.key, req.range, d);
+            if (status != 429) {
+                apply_fundamentals(req.key, req.force, d);
+            }
+        } else {
+            HttpFetcher http(320 * 1024);
+            status = coingecko_fetch_history(http, req.key, cfg.currency, req.range, d);
+        }
+    }
+    d->loading = false;
+    d->error = status != 200;
+    d->rate_limited = status == 429;
+    if (d->error) {
+        d->n = 0;
+    } else {
+        d->fetched = time(nullptr);
+    }
+    detail_publish(*d);
+    heap_caps_free(d);
+}
+
+static void service_detail(const AppConfig &cfg)
+{
+    DetailRequest req;
+    while (detail_take_pending(&req)) {
+        fetch_detail(req, cfg);
+    }
+}
+
 static bool fetch_stocks(const AppConfig &cfg)
 {
     HttpFetcher http(64 * 1024);
@@ -81,6 +152,7 @@ static bool fetch_stocks(const AppConfig &cfg)
             continue;
         }
         vTaskDelay(pdMS_TO_TICKS(1500));
+        service_detail(cfg);
         status = yahoo_fetch_quote(http, cfg.stocks[i], &quotes[i]);
     }
     if (status == 429) {
@@ -189,6 +261,7 @@ static void market_task(void *)
             }
         }
 
+        service_detail(cfg);
         if (wifi_mgr_connected()) {
             const bool forced = s_refresh_requested;
             s_refresh_requested = false;
@@ -199,12 +272,12 @@ static void market_task(void *)
                 set_refreshing(true);
             }
             if (do_coins) {
+                service_detail(cfg);
                 coin_failures = fetch_coins(cfg) ? 0 : coin_failures + 1;
                 next_coins = now_s() + backoff_delay(cfg.crypto_refresh_s, coin_failures);
             }
             if (do_stocks) {
-                stock_failures = fetch_stocks(cfg) ? 0 : stock_failures + 1;
-                next_stocks = now_s() + backoff_delay(cfg.stock_refresh_s, stock_failures);
+                stock_failures = fetch_stocks(cfg) ? 0 : stock_failures + 1;                next_stocks = now_s() + backoff_delay(cfg.stock_refresh_s, stock_failures);
             }
             if (do_stocks || do_coins) {
                 set_refreshing(false);
@@ -227,6 +300,11 @@ void market_start(void)
 void market_request_refresh(void)
 {
     s_refresh_requested = true;
+    market_wake();
+}
+
+void market_wake(void)
+{
     if (s_task) {
         xTaskNotifyGive(s_task);
     }

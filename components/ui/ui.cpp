@@ -8,6 +8,7 @@
 
 #include "buttons.h"
 #include "config_store.h"
+#include "detail_view.h"
 #include "lvgl_port.h"
 #include "market.h"
 #include "page.h"
@@ -25,6 +26,7 @@ uint32_t s_cfg_version;
 int s_last_minute = -1;
 int64_t s_last_nav_ms;
 int64_t s_last_system_ms;
+bool s_detail_was_open;
 
 int64_t now_ms()
 {
@@ -38,19 +40,38 @@ void restart_cb(lv_timer_t *)
 
 void handle_buttons()
 {
+    // KEY moves between screens, BOOT moves within the current one.
     button_event_t ev;
     while (buttons_poll(&ev)) {
         s_last_nav_ms = now_ms();
-        if (ev.action == BUTTON_CLICK) {
-            if (ev.id == BUTTON_KEY) {
-                page_manager_next();
+        const bool detail = detail_view_is_open();
+        if (ev.action == BUTTON_CLICK && ev.id == BUTTON_KEY) {
+            if (detail) {
+                detail_view_close();
             } else {
-                page_manager_prev();
+                page_manager_next();
             }
         } else if (ev.action == BUTTON_LONG_PRESS && ev.id == BUTTON_KEY) {
-            market_request_refresh();
-            page_manager_toast(LV_SYMBOL_REFRESH "  Refreshing data", 1500);
-        } else if (ev.action == BUTTON_VERY_LONG_PRESS && ev.id == BUTTON_BOOT) {
+            if (detail) {
+                detail_view_refresh();
+                page_manager_toast(LV_SYMBOL_REFRESH "  Reloading chart", 1200);
+            } else {
+                market_request_refresh();
+                page_manager_toast(LV_SYMBOL_REFRESH "  Refreshing data", 1500);
+            }
+        } else if (ev.action == BUTTON_CLICK && ev.id == BUTTON_BOOT) {
+            if (detail) {
+                detail_view_next_range();
+            } else {
+                page_manager_input(PageInput::Next, s_state);
+            }
+        } else if (ev.action == BUTTON_LONG_PRESS && ev.id == BUTTON_BOOT) {
+            if (detail) {
+                detail_view_next_asset(s_state);
+            } else {
+                page_manager_input(PageInput::Open, s_state);
+            }
+        } else if (ev.action == BUTTON_BOTH_HOLD) {
             ESP_LOGW(TAG, "Wi-Fi reset requested");
             page_manager_toast("Wi-Fi reset. Restarting...", 3000);
             config_clear_wifi();
@@ -62,9 +83,8 @@ void handle_buttons()
 
 void ui_tick(lv_timer_t *)
 {
-    handle_buttons();
-
     uint32_t changes = app_state_snapshot(&s_state);
+    handle_buttons();
 
     const uint32_t v = config_version();
     if (v != s_cfg_version) {
@@ -74,7 +94,8 @@ void ui_tick(lv_timer_t *)
         changes |= CH_CONFIG | CH_TIME;
     }
 
-    if (s_cfg.rotate_s > 0 && now_ms() - s_last_nav_ms >= (int64_t)s_cfg.rotate_s * 1000) {
+    if (s_cfg.rotate_s > 0 && !detail_view_is_open() &&
+        now_ms() - s_last_nav_ms >= (int64_t)s_cfg.rotate_s * 1000) {
         s_last_nav_ms = now_ms();
         page_manager_next();
     }
@@ -93,6 +114,15 @@ void ui_tick(lv_timer_t *)
     }
 
     status_bar_update(s_state, s_cfg, changes);
+    if (detail_view_is_open()) {
+        detail_view_update(s_state, s_cfg, changes);
+        s_detail_was_open = detail_view_is_open();
+        return;
+    }
+    if (s_detail_was_open) {
+        s_detail_was_open = false;
+        page_manager_invalidate();
+    }
     if (page_manager_take_switched()) {
         changes = CH_ALL;
     }
@@ -122,6 +152,7 @@ void ui_init(void)
 
     status_bar_create(scr);
     page_manager_create(scr);
+    detail_view_create(scr);
 
     s_cfg = config_get();
     s_cfg_version = config_version();

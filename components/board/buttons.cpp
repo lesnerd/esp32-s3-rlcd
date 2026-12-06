@@ -10,12 +10,12 @@ namespace {
 
 constexpr int kTickMs = 10;
 constexpr int kDebounceTicks = 3;
+constexpr int kLongMs = 800;
+constexpr int kBothMs = 5000;
 
 struct Button {
     gpio_num_t pin;
     button_id_t id;
-    int long_ms;
-    button_action_t long_action;
     int stable_ticks;
     bool pressed;
     bool long_fired;
@@ -23,9 +23,14 @@ struct Button {
 };
 
 Button s_buttons[] = {
-    {BOARD_BTN_BOOT, BUTTON_BOOT, 5000, BUTTON_VERY_LONG_PRESS, 0, false, false, 0},
-    {BOARD_BTN_KEY, BUTTON_KEY, 800, BUTTON_LONG_PRESS, 0, false, false, 0},
+    {BOARD_BTN_BOOT, BUTTON_BOOT, 0, false, false, 0},
+    {BOARD_BTN_KEY, BUTTON_KEY, 0, false, false, 0},
 };
+
+// Set once both buttons are down together; suppresses single-button events until both are up.
+bool s_combo;
+bool s_combo_fired;
+int s_combo_ms;
 
 QueueHandle_t s_queue;
 
@@ -46,18 +51,37 @@ void tick(void *)
                 if (down) {
                     b.held_ms = 0;
                     b.long_fired = false;
-                } else if (!b.long_fired) {
+                } else if (!b.long_fired && !s_combo) {
                     emit(b.id, BUTTON_CLICK);
                 }
             }
         } else {
             b.stable_ticks = 0;
         }
-        if (b.pressed && !b.long_fired) {
+    }
+
+    const bool both = s_buttons[0].pressed && s_buttons[1].pressed;
+    if (both) {
+        s_combo = true;
+        s_combo_ms += kTickMs;
+        if (s_combo_ms >= kBothMs && !s_combo_fired) {
+            s_combo_fired = true;
+            emit(BUTTON_BOOT, BUTTON_BOTH_HOLD);
+        }
+    } else {
+        s_combo_ms = 0;
+        if (!s_buttons[0].pressed && !s_buttons[1].pressed) {
+            s_combo = false;
+            s_combo_fired = false;
+        }
+    }
+
+    for (Button &b : s_buttons) {
+        if (b.pressed && !b.long_fired && !s_combo) {
             b.held_ms += kTickMs;
-            if (b.held_ms >= b.long_ms) {
+            if (b.held_ms >= kLongMs) {
                 b.long_fired = true;
-                emit(b.id, b.long_action);
+                emit(b.id, BUTTON_LONG_PRESS);
             }
         }
     }

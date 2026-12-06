@@ -24,6 +24,11 @@ struct Coin {
     float spark[SPARK_POINTS];
     bool valid;
     bool stale;
+
+    // Market stats for the detail view (NAN when unknown).
+    char name[32];
+    uint16_t rank;
+    double market_cap, volume, high_24h, low_24h, ath, atl, supply;
 };
 
 enum class WifiStatus : uint8_t { Off, Connecting, Connected, SetupAp };

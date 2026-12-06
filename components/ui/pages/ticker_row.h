@@ -22,3 +22,5 @@ TickerRow ticker_row_create(lv_obj_t *parent, int x, int y, int w, int h, int pr
                             const TickerFonts &fonts, int change_right);
 void ticker_row_set(TickerRow &row, const char *symbol, bool valid, bool stale, double price,
                     float change_pct);
+// Draws a rounded outline around the row.
+void ticker_row_set_selected(TickerRow &row, bool selected);

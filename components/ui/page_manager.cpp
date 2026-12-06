@@ -114,6 +114,22 @@ void page_manager_update(const AppState &st, const AppConfig &cfg, uint32_t chan
     kAllPages[s_active[s_current]]->update(st, cfg, changes);
 }
 
+void page_manager_input(PageInput input, const AppState &st)
+{
+    if (s_n_active == 0) {
+        return;
+    }
+    const Page *page = kAllPages[s_active[s_current]];
+    if (page->on_input) {
+        page->on_input(input, st);
+    }
+}
+
+void page_manager_invalidate(void)
+{
+    s_switched = true;
+}
+
 void page_manager_toast(const char *text, uint32_t ms)
 {
     lv_label_set_text(s_toast_label, text);

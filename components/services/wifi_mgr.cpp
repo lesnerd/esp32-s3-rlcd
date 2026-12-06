@@ -249,7 +249,7 @@ void wifi_mgr_poll(void)
         AppState &st = app_state_lock();
         const bool changed = st.rssi != ap.rssi;
         st.rssi = ap.rssi;
-        app_state_unlock(changed ? CH_WIFI : 0);
+        app_state_unlock(changed ? (uint32_t)CH_WIFI : 0u);
     }
 }
 

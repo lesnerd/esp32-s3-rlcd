@@ -5,6 +5,7 @@ idf_component_register(
         "format.cpp"
         "status_bar.cpp"
         "page_manager.cpp"
+        "detail_view.cpp"
         "pages_registry.cpp"
         "ui.cpp"
         "pages/page_common.cpp"

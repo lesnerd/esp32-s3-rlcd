@@ -11,6 +11,12 @@ public:
     HttpFetcher(const HttpFetcher &) = delete;
     HttpFetcher &operator=(const HttpFetcher &) = delete;
 
+    // Adds a request header sent with every get() (up to two).
+    void set_header(const char *key, const char *value);
+    // Remembers the first response header named `name` whose value starts with `prefix`.
+    void capture_header(const char *name, const char *prefix);
+    const char *captured() const { return captured_; }
+
     // Returns the HTTP status (or -1 on transport error). Body is NUL-terminated in body().
     int get(const char *url);
     const char *body() const { return buf_; }
@@ -24,4 +30,15 @@ private:
     size_t cap_;
     size_t len_ = 0;
     bool overflow_ = false;
+
+    struct Header {
+        char key[24];
+        char value[400];
+    };
+    Header headers_[2] = {};
+    int n_headers_ = 0;
+
+    char capture_name_[24] = {};
+    char capture_prefix_[16] = {};
+    char captured_[400] = {};
 };

@@ -1,5 +1,6 @@
 #include <string.h>
 
+#include "detail_view.h"
 #include "page.h"
 #include "page_common.h"
 #include "theme.h"
@@ -12,6 +13,7 @@ lv_obj_t *s_grid;
 PageFooter s_footer;
 TickerRow s_rows[MAX_STOCKS];
 int s_n = -1;
+ListSelection s_sel;
 
 void layout(int n)
 {
@@ -65,10 +67,26 @@ void create(lv_obj_t *parent)
     s_footer = page_footer_create(parent, "STOCKS");
 }
 
+void show_selection()
+{
+    for (int i = 0; i < s_n; i++) {
+        ticker_row_set_selected(s_rows[i], s_sel.visible && i == s_sel.index);
+    }
+}
+
 void update(const AppState &st, const AppConfig &cfg, uint32_t changes)
 {
     if (st.n_stocks != s_n) {
         layout(st.n_stocks);
+        s_sel.visible = false;
+    }
+    int returned;
+    if (detail_view_take_return(AssetKind::Stock, &returned) && returned < s_n) {
+        list_selection_show(s_sel, returned);
+        show_selection();
+    }
+    if (list_selection_expire(s_sel)) {
+        show_selection();
     }
     if (changes & (CH_STOCKS | CH_CONFIG)) {
         for (int i = 0; i < st.n_stocks; i++) {
@@ -79,6 +97,19 @@ void update(const AppState &st, const AppConfig &cfg, uint32_t changes)
     page_footer_set_status(s_footer, st, cfg, st.stocks_updated, st.stocks_error);
 }
 
+void on_input(PageInput input, const AppState &st)
+{
+    if (s_n <= 0) {
+        return;
+    }
+    if (input == PageInput::Next) {
+        list_selection_next(s_sel, s_n);
+        show_selection();
+    } else {
+        detail_view_open(AssetKind::Stock, s_sel.index < s_n ? s_sel.index : 0, st);
+    }
+}
+
 }  // namespace
 
-extern const Page kStocksPage = {"stocks", "Stocks", create, update};
+extern const Page kStocksPage = {"stocks", "Stocks", create, update, on_input};

@@ -60,17 +60,29 @@ The page also shows live status and the latest prices. JSON endpoints: `GET/POST
 
 ## Buttons
 
-| Button | Action |
-|---|---|
-| KEY click | Next page |
-| BOOT click | Previous page |
-| KEY hold (0.8 s) | Refresh all data now |
-| BOOT hold (5 s) | Forget Wi-Fi and restart into setup mode |
+KEY moves between screens; BOOT moves within the current screen.
+
+| Button | On a page | In a detail view |
+|---|---|---|
+| KEY click | Next page | Back to the list |
+| KEY hold (0.8 s) | Refresh all data now | Reload the chart |
+| BOOT click | Move the highlight to the next stock/coin | Next chart range (1D, 1W, 1M, 3M, 6M, YTD, 1Y, 5Y) |
+| BOOT hold (0.8 s) | Open the highlighted stock/coin | Show the next stock/coin |
+| Both held (5 s) | Forget Wi-Fi and restart into setup mode | same |
+
+The list highlight hides after 30 s without input, and a detail view returns to its list after 2 minutes.
+
+### Detail view
+
+- **Stocks**: name, exchange and currency; price and change over the selected range; a price chart with axis labels; Open, High, Low, Volume, 52-week high and low, plus P/E, market cap, average volume, dividend yield, beta and EPS when Yahoo provides them (otherwise `-`).
+- **Crypto**: price history for the selected range plus 24h high/low/change, volume, market cap, volume-to-market-cap ratio, all-time high/low, distance from ATH, market-cap rank, circulating supply and 7-day change.
 
 ## Data sources
 
 - **Stocks**: Yahoo Finance's unofficial API, no key needed. All symbols are requested in one batched call (`/v8/finance/spark`); any symbol missing from that response is retried individually through `/v8/finance/chart`, 1.5 s apart. Yahoo rate-limits aggressively (HTTP 429) and can change these endpoints without notice. On a 429 the round stops immediately, and retries back off from 30 s up to 15 minutes. Symbols that fail keep their last price and are marked with `*`; the footer shows "Fetch failed" when a whole round fails.
 - **Crypto**: CoinGecko's public `/coins/markets` API, one batched request per refresh.
+- **Detail charts** are fetched only while a detail view is open, one request per range change: Yahoo `/v8/finance/chart/{symbol}?range=...&interval=...` for stocks, CoinGecko `/coins/{id}/market_chart?days=...` for coins. They are handled ahead of, and in between, the regular refreshes.
+- **Stock fundamentals** come from Yahoo's `/v10/finance/quoteSummary`, which needs a session cookie (from `fc.yahoo.com`) and a matching crumb token (`/v1/test/getcrumb`). The token is cached for 6 hours and the fundamentals for 30 minutes per symbol. If any step fails, those fields just show `-`.
 
 ## Project layout
 
@@ -98,13 +110,13 @@ Background tasks only write to `AppState` (a mutex-protected model with change f
    void update(const AppState &st, const AppConfig &cfg, uint32_t changes) { /* refresh widgets */ }
    }  // namespace
 
-   extern const Page kMyPage = {"mypage", "My page", create, update};
+   extern const Page kMyPage = {"mypage", "My page", create, update, nullptr};
    ```
 
 2. Add it to `SRCS` in `components/ui/CMakeLists.txt`.
 3. Add `extern const Page kMyPage;` and `&kMyPage` to `components/ui/pages_registry.cpp`.
 
-The page then appears in the settings page, where it can be enabled and ordered. If it needs new data, add fields to `AppState` and a `CH_*` flag, and fill them from a service task.
+The last field is an optional `on_input(PageInput, const AppState&)` handler for BOOT presses (`PageInput::Next` on click, `PageInput::Open` on hold). The page then appears in the settings page, where it can be enabled and ordered. If it needs new data, add fields to `AppState` and a `CH_*` flag, and fill them from a service task.
 
 ## References
 

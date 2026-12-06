@@ -125,4 +125,4 @@ void update(const AppState &st, const AppConfig &cfg, uint32_t changes)
 
 }  // namespace
 
-extern const Page kSystemPage = {"system", "System", create, update};
+extern const Page kSystemPage = {"system", "System", create, update, nullptr};

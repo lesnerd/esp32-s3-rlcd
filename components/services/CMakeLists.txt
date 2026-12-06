@@ -6,6 +6,7 @@ idf_component_register(
         "time_sync.cpp"
         "sensor_task.cpp"
         "http_fetch.cpp"
+        "detail_store.cpp"
         "market.cpp"
         "market_yahoo.cpp"
         "market_coingecko.cpp"

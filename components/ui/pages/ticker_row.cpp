@@ -32,6 +32,13 @@ TickerRow ticker_row_create(lv_obj_t *parent, int x, int y, int w, int h, int pr
     return r;
 }
 
+void ticker_row_set_selected(TickerRow &row, bool selected)
+{
+    lv_obj_set_style_border_color(row.box, UI_FG, 0);
+    lv_obj_set_style_border_width(row.box, selected ? 2 : 0, 0);
+    lv_obj_set_style_radius(row.box, 5, 0);
+}
+
 void ticker_row_set(TickerRow &row, const char *symbol, bool valid, bool stale, double price,
                     float change_pct)
 {

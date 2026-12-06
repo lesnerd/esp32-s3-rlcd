@@ -4,6 +4,36 @@
 #include "theme.h"
 #include "wifi_mgr.h"
 
+void list_selection_next(ListSelection &s, int n)
+{
+    if (n <= 0) {
+        return;
+    }
+    if (s.visible) {
+        s.index = (s.index + 1) % n;
+    } else if (s.index >= n) {
+        s.index = 0;
+    }
+    s.visible = true;
+    s.touched_ms = lv_tick_get();
+}
+
+void list_selection_show(ListSelection &s, int index)
+{
+    s.index = index;
+    s.visible = true;
+    s.touched_ms = lv_tick_get();
+}
+
+bool list_selection_expire(ListSelection &s)
+{
+    if (s.visible && lv_tick_elaps(s.touched_ms) > 30000) {
+        s.visible = false;
+        return true;
+    }
+    return false;
+}
+
 PageFooter page_footer_create(lv_obj_t *parent, const char *title)
 {
     PageFooter f;
